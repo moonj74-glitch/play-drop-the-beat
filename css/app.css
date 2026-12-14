@@ -162,6 +162,10 @@ button.chip[class*="lane-"]:not([aria-checked="true"]) { border-color: var(--lan
 fieldset.quiz { margin: 0; }
 .options { display: flex; flex-direction: column; gap: .4rem; }
 .option-row { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.quiz-pics { margin: .4rem 0 .6rem; }
+.quiz-pic-wrap { margin: .5rem 0; }
+.quiz-pic { display: block; max-width: 100%; height: auto; border-radius: 6px; }
+.quiz-wave { display: inline-flex; align-items: center; gap: .3rem; margin-left: .4rem; }
 .option { justify-content: flex-start; text-align: left; }
 .option.correct { border-color: var(--ok); }
 .option.wrong { border-color: var(--danger); }
