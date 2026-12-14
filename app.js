@@ -3751,6 +3751,9 @@
         window.addEventListener("pagehide", () => {
           if (isDirty() && canWrite() && !saving) saveNow();
         });
+        if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "hidden" && isDirty() && canWrite() && !saving && !inRecovery()) saveNow();
+        });
       }
     }
   });
@@ -10296,6 +10299,7 @@
   function downloadWorkspace(label = "workspace") {
     downloadText(`Drop the Beat ${label} ${today()}.txt`, workspaceCode());
     announce("Workspace code handed to your browser\u2019s downloads.");
+    markBackup("export");
   }
   function dataView(main) {
     const out = h("textarea", { class: "code", rows: "4", readonly: true, "aria-label": "Workspace code", "data-export-code": "" });
@@ -11476,51 +11480,240 @@
   }
 
   // js/main.js
-  async function start() {
-    installPointerGuard();
-    const { main } = buildShell(document.getElementById("app"));
-    const unlock = () => engine.unlock();
-    document.addEventListener("pointerup", unlock, { capture: true });
-    document.addEventListener("keydown", unlock, { capture: true });
-    await boot();
-    applySettings();
-    installEarCare();
-    installGold();
-    let conflictShown = false;
-    onChange((kind) => {
-      if (kind === "save" && app.save.status === "conflict" && !conflictShown) {
-        conflictShown = true;
-        openConflictDialog();
+  // js/ui/backup.js — backup nudge (review P5). Progress lives only in this browser, which can
+  // clear it, so after a good amount of new work without a downloaded backup the game offers a
+  // one-tap download. Additive only: it keeps its own marks in ws.ext.backup and changes nothing else.
+  var BACKUP_DAY_MS = 24 * 60 * 60 * 1e3;
+  var BACKUP_AFTER = Object.freeze({ lessons: 3, creations: 5, days: 14 });
+  var backupNum = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0;
+  function backupExt(ws) {
+    const b = ws && ws.ext && ws.ext.backup;
+    return b && typeof b === "object" && !Array.isArray(b) ? b : null;
+  }
+  function backupCounts(ws) {
+    const steps2 = ws && ws.progress && Array.isArray(ws.progress.steps) ? ws.progress.steps : [];
+    let lessons = 0;
+    for (const l of LESSONS) {
+      try {
+        if (lessonProgress(ws, l.id).complete) lessons++;
+      } catch {
       }
-      if (app.save.status !== "conflict") conflictShown = false;
-    });
-    onChange(() => queueMicrotask(() => {
-      const fresh = app.mode === "writer" && !app.hold ? newSkins(app.ws) : [];
-      if (!fresh.length) return;
-      update((ws) => withLook(ws, { seen: fresh }));
-      const msg = fresh.map((id) => `New machine skin: ${SKINS.find((s2) => s2.id === id).title}.`).join(" ");
-      for (const id of fresh) toast(`New machine skin: ${SKINS.find((s2) => s2.id === id).title}. Pick it on the beat machine.`);
-      announce(`${msg} Pick it on the beat machine.`);
-    }));
-    matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", applySettings);
-    keepFocusIn(main);
-    startRouter(main);
-    if (new URLSearchParams(location.search).has("test")) {
-      const mods = {
-        app,
-        engine,
-        app_mod: await Promise.resolve().then(() => (init_app(), app_exports)),
-        model: await Promise.resolve().then(() => (init_model(), model_exports)),
-        workspace: await Promise.resolve().then(() => (init_workspace(), workspace_exports)),
-        timeline: await Promise.resolve().then(() => (init_timeline(), timeline_exports)),
-        wav: await Promise.resolve().then(() => (init_wav(), wav_exports)),
-        graph: await Promise.resolve().then(() => (init_graph(), graph_exports)),
-        build: await Promise.resolve().then(() => (init_build(), build_exports))
-      };
-      window.__dtb = mods;
     }
-    registerOffline();
-    document.documentElement.dataset.ready = "true";
+    return { lessons, steps: steps2.filter((r) => r && r.done).length, creations: ws && Array.isArray(ws.creations) ? ws.creations.length : 0 };
+  }
+  function backupDue(ws, now) {
+    const c = backupCounts(ws);
+    const b = backupExt(ws);
+    if (!b) return c.lessons >= BACKUP_AFTER.lessons || c.creations >= BACKUP_AFTER.creations;
+    if (c.lessons - backupNum(b.lessons) >= BACKUP_AFTER.lessons || c.creations - backupNum(b.creations) >= BACKUP_AFTER.creations) return true;
+    const at = backupNum(b.at);
+    const changed = c.steps !== backupNum(b.steps) || c.creations !== backupNum(b.creations);
+    return changed && at > 0 && now - at >= BACKUP_AFTER.days * BACKUP_DAY_MS;
+  }
+  function withBackupMark(ws, now, kind) {
+    const c = backupCounts(ws);
+    const prev = backupExt(ws);
+    const next = { at: now, lessons: c.lessons, steps: c.steps, creations: c.creations };
+    if (kind === "export") next.exported = now;
+    else if (prev && backupNum(prev.exported)) next.exported = backupNum(prev.exported);
+    return { ...ws, ext: { ...ws.ext || {}, backup: next } };
+  }
+  function markBackup(kind) {
+    if (app.mode !== "writer" || app.hold || inRecovery() || !app.ws) return;
+    update((ws) => withBackupMark(ws, Date.now(), kind), { reward: false });
+  }
+  var BACKUP_NOTE = "Keep a backup of your work: browsers can clear saved games. Download your workspace file and keep it somewhere safe. You can load it again on the Save codes page.";
+  function installBackupNudge() {
+    let shown = false;
+    const close = (el) => {
+      if (el.contains(document.activeElement)) document.querySelector("main h1")?.focus();
+      el.remove();
+    };
+    const check = () => {
+      if (shown || app.mode !== "writer" || app.hold || inRecovery() || !app.ws) return;
+      if (!backupDue(app.ws, Date.now())) return;
+      shown = true;
+      const el = h(
+        "aside",
+        { class: ["note", "tip", "backup-note"], role: "status", "data-backup-nudge": "" },
+        h("p", null, BACKUP_NOTE),
+        h(
+          "div",
+          { class: "row" },
+          button("Download my workspace file", () => {
+            downloadWorkspace("backup");
+            close(el);
+          }, { class: "btn small primary", "data-action": "backup-nudge-download" }),
+          button("Not now", () => {
+            markBackup("dismiss");
+            close(el);
+          }, { class: "btn small", "data-action": "backup-nudge-dismiss" })
+        )
+      );
+      const main = document.querySelector("main");
+      if (main) main.before(el);
+      else document.body.append(el);
+    };
+    onChange((kind) => {
+      if (kind === "ws" || kind === "mode" || kind === "save") queueMicrotask(check);
+    });
+    check();
+  }
+
+  // No-save warning (review P8): when this browser cannot save (no Web Locks, or storage blocked),
+  // say so plainly the first time the player changes something, with a one-tap download.
+  function installNoSaveWarning() {
+    let warned = false;
+    onChange((kind) => {
+      if (warned || kind !== "ws" || app.mode !== "memory") return;
+      if (app.modeReason !== "no-locks" && app.modeReason !== "storage-blocked") return;
+      warned = true;
+      const el = h(
+        "aside",
+        { class: ["note", "warn", "tip", "backup-note"], role: "alert", "data-no-save-warning": app.modeReason },
+        h("p", null, "This browser can\u2019t save Drop the Beat. Download your work before you close this page."),
+        h(
+          "div",
+          { class: "row" },
+          button("Download my workspace file", () => downloadWorkspace("work"), { class: "btn small primary", "data-action": "no-save-download" }),
+          button("Got it", () => {
+            if (el.contains(document.activeElement)) document.querySelector("main h1")?.focus();
+            el.remove();
+          }, { class: "btn small", "data-action": "no-save-dismiss" })
+        )
+      );
+      const main = document.querySelector("main");
+      if (main) main.before(el);
+      else document.body.append(el);
+    });
+  }
+  // Start-up failure screen (review P10): if the game cannot start, say so plainly and let the
+  // player download what this browser has saved. Reads storage only; never writes or removes.
+  function showStartFailure(err, gameName) {
+    try {
+      console.error(err);
+    } catch {
+    }
+    const root = document.getElementById("app") || document.body;
+    let saved = null;
+    try {
+      const keys = STORAGE_KEYS || { primary: "drop-the-beat.save.v1", backup: "drop-the-beat.backup.v1" };
+      saved = localStorage.getItem(keys.primary);
+      if (saved === null) saved = localStorage.getItem(keys.backup);
+    } catch {
+      saved = null;
+    }
+    let text = saved;
+    if (saved !== null) {
+      try {
+        const p = parseStored(saved);
+        if (p.status === "ok") text = encodeCode("W", p.ws);
+      } catch {
+        text = saved;
+      }
+    }
+    const el = (tag, cls, content) => {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (content) n.textContent = content;
+      return n;
+    };
+    const box = el("div", "boot boot-error");
+    box.setAttribute("role", "alert");
+    box.append(
+      el("h1", null, `${gameName} could not start`),
+      el("p", null, "Something went wrong while the game was starting. Your saved work in this browser has not been changed. Try reloading the page.")
+    );
+    const row = el("p", "row");
+    if (text !== null) {
+      const dl = el("button", "btn primary", "Download saved data");
+      dl.type = "button";
+      dl.addEventListener("click", () => {
+        try {
+          const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+          const a = el("a", "visually-hidden", "download");
+          a.href = url;
+          a.download = `Drop the Beat saved data ${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}.txt`;
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => {
+            URL.revokeObjectURL(url);
+            a.remove();
+          }, 1e3);
+        } catch {
+        }
+      });
+      row.append(dl, " ");
+    }
+    const again = el("button", "btn", "Reload");
+    again.type = "button";
+    again.addEventListener("click", () => location.reload());
+    row.append(again);
+    box.append(row, el("p", "small muted", text !== null ? "Keep the downloaded file: it is a copy of what this browser has saved, and it can be pasted into Save codes later." : "No saved data was found in this browser."));
+    root.replaceChildren(box);
+  }
+  function onMediaChange(mq, fn) {
+    if (mq.addEventListener) mq.addEventListener("change", fn);
+    else if (mq.addListener) mq.addListener(fn);
+  }
+  async function start() {
+    let started = false;
+    try {
+      installPointerGuard();
+      const { main } = buildShell(document.getElementById("app"));
+      const unlock = () => engine.unlock();
+      document.addEventListener("pointerup", unlock, { capture: true });
+      document.addEventListener("keydown", unlock, { capture: true });
+      await boot();
+      applySettings();
+      installEarCare();
+      installGold();
+      installNoSaveWarning();
+      installBackupNudge();
+      let conflictShown = false;
+      onChange((kind) => {
+        if (kind === "save" && app.save.status === "conflict" && !conflictShown) {
+          conflictShown = true;
+          openConflictDialog();
+        }
+        if (app.save.status !== "conflict") conflictShown = false;
+      });
+      onChange(() => queueMicrotask(() => {
+        const fresh = app.mode === "writer" && !app.hold ? newSkins(app.ws) : [];
+        if (!fresh.length) return;
+        update((ws) => withLook(ws, { seen: fresh }));
+        const msg = fresh.map((id) => `New machine skin: ${SKINS.find((s2) => s2.id === id).title}.`).join(" ");
+        for (const id of fresh) toast(`New machine skin: ${SKINS.find((s2) => s2.id === id).title}. Pick it on the beat machine.`);
+        announce(`${msg} Pick it on the beat machine.`);
+      }));
+      onMediaChange(matchMedia("(prefers-reduced-motion: reduce)"), applySettings);
+      keepFocusIn(main);
+      startRouter(main);
+      started = true;
+      if (new URLSearchParams(location.search).has("test")) {
+        const mods = {
+          app,
+          engine,
+          app_mod: await Promise.resolve().then(() => (init_app(), app_exports)),
+          model: await Promise.resolve().then(() => (init_model(), model_exports)),
+          workspace: await Promise.resolve().then(() => (init_workspace(), workspace_exports)),
+          timeline: await Promise.resolve().then(() => (init_timeline(), timeline_exports)),
+          wav: await Promise.resolve().then(() => (init_wav(), wav_exports)),
+          graph: await Promise.resolve().then(() => (init_graph(), graph_exports)),
+          build: await Promise.resolve().then(() => (init_build(), build_exports))
+        };
+        window.__dtb = mods;
+      }
+      registerOffline();
+      document.documentElement.dataset.ready = "true";
+    } catch (err) {
+      if (started) {
+        try {
+          console.error(err);
+        } catch {
+        }
+      } else showStartFailure(err, "Drop the Beat");
+    }
   }
   start();
 })();
