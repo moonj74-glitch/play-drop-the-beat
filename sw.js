@@ -1,5 +1,6 @@
 // Offline support for Drop the Beat. Network first: whenever the server answers, its
-// files are used (and a copy kept); only when the network fails are cached copies served.
+// files are used (and a copy kept); only when the network fails, or stalls for 3 seconds
+// with a cached copy on hand (review V9), are cached copies served.
 // Only the game's own same-origin files are handled. Nothing is sent anywhere.
 const CACHE = 'drop-the-beat-files-v91-b6646922e627';
 
@@ -27,24 +28,51 @@ self.addEventListener('activate', (e) => {
   })());
 });
 
+// review V9 (Vibe): still network first, but if the network has not answered within
+// NET_WAIT_MS and a cached copy exists, the cached copy is served so a stalled connection
+// does not leave a blank screen. The network answer is still stored when it arrives, so the
+// next visit gets the fresh file. With nothing cached, the page keeps waiting for the network.
+const NET_WAIT_MS = 3000;
+const LATE = Symbol('late');
+
+async function cachedCopy(cache, req) {
+  const hit = await cache.match(req, { ignoreSearch: req.mode === 'navigate' });
+  if (hit) return hit;
+  if (req.mode === 'navigate') {
+    const page = new URL(req.url).pathname.endsWith('studio.html') ? 'studio.html' : 'index.html';
+    const shell = await cache.match(page);
+    if (shell) return shell;
+  }
+  return null;
+}
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const opened = caches.open(CACHE);
+  const net = fetch(req);
+  // keep a copy of every good answer (in the background, so the page is not held up)
+  e.waitUntil(net.then((res) => {
+    if (!res.ok) return undefined;
+    const copy = res.clone();
+    return opened.then((cache) => cache.put(req, copy));
+  }).catch(() => {}));
   e.respondWith((async () => {
-    const cache = await caches.open(CACHE);
+    const cache = await opened;
+    let timer;
+    const late = new Promise((r) => { timer = setTimeout(r, NET_WAIT_MS, LATE); });
     try {
-      const res = await fetch(req);
-      if (res.ok) cache.put(req, res.clone());
-      return res;
-    } catch (err) {
-      const hit = await cache.match(req, { ignoreSearch: req.mode === 'navigate' });
+      const first = await Promise.race([net, late]);
+      if (first !== LATE) return first;
+      const hit = await cachedCopy(cache, req);
       if (hit) return hit;
-      if (req.mode === 'navigate') {
-        const page = new URL(req.url).pathname.endsWith('studio.html') ? 'studio.html' : 'index.html';
-        const shell = await cache.match(page);
-        if (shell) return shell;
-      }
+      return await net;
+    } catch (err) {
+      const hit = await cachedCopy(cache, req);
+      if (hit) return hit;
       throw err;
+    } finally {
+      clearTimeout(timer);
     }
   })());
 });
