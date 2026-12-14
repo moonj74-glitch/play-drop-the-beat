@@ -6781,7 +6781,7 @@
   function nextIdea(reading) {
     const order = ["pulse", "backbeat", "drive", "synco", "bassLock", "four", "offhats", "swing", "perc"];
     const miss = order.find((id) => !reading.features[id]);
-    if (!miss) return "Everything the crowd loves is in there. Now make it yours: take one thing away and see if they still move.";
+    if (!miss) return "Every idea on this courtyard\u2019s dance checklist is in there. Now make it yours: take one thing away and see if they still move.";
     const tips = {
       pulse: "Try a kick on step 1 and step 9.",
       backbeat: "Try a snare or clap on steps 5 and 13 (beats 2 and 4).",
@@ -6869,6 +6869,7 @@
       { class: "crowd", "aria-label": "Crowd", "data-crowd": "" },
       h("h2", { class: "hw-label" }, "Crowd"),
       meter2,
+      h("p", { class: "small muted crowd-style", "data-crowd-style": "" }, "This crowd likes party dance grooves \u2014 other styles have other goals."),
       mood,
       say,
       has2,

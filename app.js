@@ -5489,7 +5489,7 @@
           h("a", { class: "btn", href: "#/library" }, "My library"),
           h("a", { class: "btn", href: "#/cards", "data-link": "cards" }, `Sound Cards (${ownedCards(ws).length} of ${CARDS.length})`)
         ),
-        h("figure", { class: "town-map-wrap", "aria-label": "Map of College Town: the six lessons along one road. The lesson list below has the same links." }, townMap(ws, firstOpen ? firstOpen.id : null)),
+        h("figure", { class: "town-map-wrap", "aria-label": "Map of the Drop the Beat neighbourhood: the six lessons along one road. The lesson list below has the same links." }, townMap(ws, firstOpen ? firstOpen.id : null)),
         complete ? h("p", { class: "note ok" }, "\u2605 Campaign complete! Everything is replayable, and Free Create is all yours.") : null,
         app.legacyKeys.length ? h("p", { class: "note small" }, "Earlier Riff City data was found in this browser. Drop the Beat does not read, change or remove it.") : null
       ),
@@ -6943,7 +6943,7 @@
   function nextIdea(reading) {
     const order = ["pulse", "backbeat", "drive", "synco", "bassLock", "four", "offhats", "swing", "perc"];
     const miss = order.find((id) => !reading.features[id]);
-    if (!miss) return "Everything the crowd loves is in there. Now make it yours: take one thing away and see if they still move.";
+    if (!miss) return "Every idea on this courtyard\u2019s dance checklist is in there. Now make it yours: take one thing away and see if they still move.";
     const tips = {
       pulse: "Try a kick on step 1 and step 9.",
       backbeat: "Try a snare or clap on steps 5 and 13 (beats 2 and 4).",
@@ -7378,6 +7378,7 @@
       { class: "crowd", "aria-labelledby": "crowd-h", "data-crowd": "" },
       h("h2", { id: "crowd-h", class: "hw-label" }, "Crowd"),
       crowdMeter,
+      h("p", { class: "small muted crowd-style", "data-crowd-style": "" }, "This crowd likes party dance grooves \u2014 other styles have other goals."),
       crowdMood,
       crowdSay,
       crowdHas,
