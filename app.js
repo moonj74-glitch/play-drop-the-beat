@@ -6982,6 +6982,7 @@
   var CROWD_POINTS = Object.freeze({ pulse: 18, four: 10, backbeat: 18, drive: 10, offhats: 8, synco: 10, bassLock: 10, swing: 6, perc: 6 });
   var CROWD_BUSY_FROM = 60;
   var CROWD_BUSY_MAX = 25;
+  var CROWD_TOP = Object.values(CROWD_POINTS).reduce((a, b) => a + b, 0);
   function readGroove(c) {
     const kick = set(c, "kick");
     const snare = set(c, "snare");
@@ -7501,7 +7502,8 @@
         h("span", { class: "visually-hidden" }, r.features[x.id] ? " (in your beat)" : " (not yet)")
       )));
       const over = Math.max(0, r.total - CROWD_BUSY_FROM);
-      crowdMathsBusy.textContent = `Too busy: above ${CROWD_BUSY_FROM} drum hits, each extra hit takes away 1 point (at most ${CROWD_BUSY_MAX}). Your beat has ${r.total} drum hits${over ? `, so it loses ${Math.min(CROWD_BUSY_MAX, over)}` : ""}.`;
+      // review V7 (Vibe): say plainly that all nine ideas add up to 96 (points unchanged)
+      crowdMathsBusy.textContent = `All nine together add up to ${CROWD_TOP}. Too busy: above ${CROWD_BUSY_FROM} drum hits, each extra hit takes away 1 point (at most ${CROWD_BUSY_MAX}). Your beat has ${r.total} drum hits${over ? `, so it loses ${Math.min(CROWD_BUSY_MAX, over)}` : ""}.`;
     }
     const crowdBox = h(
       "section",
