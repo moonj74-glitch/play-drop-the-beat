@@ -11606,6 +11606,35 @@
     check();
   }
 
+  // Spare-copy warning (review C5, Z.ai): each save also keeps a spare copy. Near the browser's
+  // storage limit (very large workspaces), the spare copy is dropped so the main save can still
+  // be written; that used to be mentioned only on the Save codes page. Say it once per visit,
+  // with a one-tap download. Reads app state only; never changes storage.
+  function installSpareCopyWarning() {
+    let warned = false;
+    onChange((kind) => {
+      if (warned || kind !== "save" || app.mode !== "writer" || app.save.backup !== "FAILED") return;
+      if (app.save.status !== "saved" && app.save.status !== "dirty" && app.save.status !== "saving") return;
+      warned = true;
+      const el = h(
+        "aside",
+        { class: ["note", "warn", "tip", "backup-note"], role: "status", "data-spare-copy-warning": "" },
+        h("p", null, "This browser couldn\u2019t keep a spare copy of your save (this can happen when your saved work gets very large). Your main save is still working. Download your workspace file so you have a backup."),
+        h(
+          "div",
+          { class: "row" },
+          button("Download my workspace file", () => downloadWorkspace("backup"), { class: "btn small primary", "data-action": "spare-copy-download" }),
+          button("Got it", () => {
+            if (el.contains(document.activeElement)) document.querySelector("main h1")?.focus();
+            el.remove();
+          }, { class: "btn small", "data-action": "spare-copy-dismiss" })
+        )
+      );
+      const main = document.querySelector("main");
+      if (main) main.before(el);
+      else document.body.append(el);
+    });
+  }
   // No-save warning (review P8): when this browser cannot save (no Web Locks, or storage blocked),
   // say so plainly the first time the player changes something, with a one-tap download.
   function installNoSaveWarning() {
@@ -11715,6 +11744,7 @@
       installEarCare();
       installGold();
       installNoSaveWarning();
+      installSpareCopyWarning();
       installBackupNudge();
       let conflictShown = false;
       onChange((kind) => {
