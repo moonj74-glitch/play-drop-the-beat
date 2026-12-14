@@ -7067,6 +7067,18 @@
     return withMachine(ws, { creation: id });
   }
   var tipDismissed = false;
+  // review C8 (Z.ai): "Got it" on DJ Penny's quick start is remembered in this save (additive:
+  // ws.ext.tips.quickStart), so the tip does not come back after a reload. Old saves have no
+  // mark and still see the tip once.
+  var quickStartSeen = (ws) => {
+    const t = ws && ws.ext && ws.ext.tips;
+    return !!(t && typeof t === "object" && !Array.isArray(t) && t.quickStart === true);
+  };
+  var withQuickStartSeen = (ws) => {
+    if (quickStartSeen(ws)) return ws;
+    const prev = ws.ext && ws.ext.tips && typeof ws.ext.tips === "object" && !Array.isArray(ws.ext.tips) ? ws.ext.tips : {};
+    return { ...ws, ext: { ...ws.ext || {}, tips: { ...prev, quickStart: true } } };
+  };
   function freshStarter() {
     return buildCreation(STARTER, { random: defaultRandom, existingNames: allNames(app.ws), origin: { kind: "free" } });
   }
@@ -7113,12 +7125,15 @@
     if (!saved && (!pendingStarter || getCreation(app.ws, pendingStarter.id))) pendingStarter = freshStarter();
     const current = () => saved ? getCreation(app.ws, saved.id) : getCreation(app.ws, pendingStarter.id) || pendingStarter;
     let adoptedId = saved ? saved.id : null;
-    const tip = !saved && !tipDismissed ? h(
+    const tip = !saved && !tipDismissed && !quickStartSeen(app.ws) ? h(
       "div",
       { class: "note tip", "data-tip": "", role: "note" },
       h("p", null, h("strong", null, "DJ Penny\u2019s quick start: "), "1) Tap a pad to hear it. 2) Tap squares in the grid to build your loop. 3) Press Play (or the Space bar) to hear it repeat. Your first change adds the beat to your library."),
+      // Z.ai Top-10 #8: a brand-new player (no lesson steps done) gets one clear first lesson
+      totalDone(app.ws) === 0 ? h("p", { class: "small" }, h("a", { class: "btn small", href: "#/lesson/block/start", "data-action": "tip-block-party" }, "New here? Start Block Party")) : null,
       button("Got it", () => {
         tipDismissed = true;
+        if (app.mode === "writer" && !app.hold && !inRecovery()) update(withQuickStartSeen, { reward: false });
         main.querySelector("h1")?.focus();
         tip.remove();
       }, { class: "btn small", "data-action": "tip-dismiss" })
