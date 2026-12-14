@@ -2,7 +2,7 @@
 // files are used (and a copy kept); only when the network fails, or stalls for 3 seconds
 // with a cached copy on hand (review V9), are cached copies served.
 // Only the game's own same-origin files are handled. Nothing is sent anywhere.
-const CACHE = 'drop-the-beat-files-v91-b6646922e627';
+const CACHE = 'drop-the-beat-files-v92-b6646922e627';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', 'index.html', 'studio.html'])
