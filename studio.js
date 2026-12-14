@@ -2346,11 +2346,23 @@
         }
         // Serialize writes. Resolves to { status, generation, reason?, backup, commit? }.
         commit(ws, generation, { overwriteConflict = false } = {}) {
-          const run = () => this._commitNow(ws, generation, overwriteConflict);
+          // review V1 (Vibe): count queued writes, so commitSync never jumps ahead of one
+          this.pending = (this.pending || 0) + 1;
+          const run = () => {
+            this.pending--;
+            return this._commitNow(ws, generation, overwriteConflict);
+          };
           const p = this.queue.then(run, run);
           this.queue = p.catch(() => {
           });
           return p;
+        }
+        // review V1 (Vibe): the same checked write as commit() (writable, not unknown, conflict
+        // check, backup rotation, readback), done at once for pagehide. Writes nothing and
+        // returns null while another write is still queued.
+        commitSync(ws, generation) {
+          if (this.pending) return null;
+          return this._commitNow(ws, generation, false);
         }
         _commitNow(ws, generation, overwriteConflict) {
           if (!this.writable) return { status: SAVE.NOT_WRITTEN, generation, reason: "not-writable", backup: "SKIPPED" };
@@ -2456,7 +2468,11 @@
         // save their current work over it. Storage is re-read first (this tab holds the writer
         // lock); if it changed since, nothing is written and the new state is returned instead.
         recoverKeepMine(ws, generation, { seenStoredText, allowUnpreservedDamage = false } = {}) {
-          const run = () => this._recoverKeepMineNow(ws, generation, seenStoredText, allowUnpreservedDamage);
+          this.pending = (this.pending || 0) + 1;
+          const run = () => {
+            this.pending--;
+            return this._recoverKeepMineNow(ws, generation, seenStoredText, allowUnpreservedDamage);
+          };
           const p = this.queue.then(run, run);
           this.queue = p.catch(() => {
           });
@@ -3340,6 +3356,21 @@
     again = false;
     return result;
   }
+  // review V1 (Vibe): on pagehide, write at once (not after a promise turn) through the same
+  // store path. Same guards as saveNow (writer mode, no hold, writable store) and never during
+  // save recovery. If another write is still queued, it falls back to the usual saveNow.
+  function saveOnPageHide() {
+    if (!isDirty() || !canWrite() || saving || inRecovery()) return null;
+    if (typeof app.store.commitSync !== "function") return null;
+    const result = app.store.commitSync(app.ws, app.generation);
+    if (!result) {
+      saveNow();
+      return null;
+    }
+    clearTimeout(saveTimer);
+    handleResult(result);
+    return result;
+  }
   function askPersist() {
     if (persistAsked) return;
     persistAsked = true;
@@ -3589,7 +3620,7 @@
       inRecovery = () => app.save.status === "unknown" || app.save.status === "conflict";
       if (typeof window !== "undefined") {
         window.addEventListener("pagehide", () => {
-          if (isDirty() && canWrite() && !saving) saveNow();
+          saveOnPageHide();
         });
         if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => {
           if (document.visibilityState === "hidden" && isDirty() && canWrite() && !saving && !inRecovery()) saveNow();
