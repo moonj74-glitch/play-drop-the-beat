@@ -6919,6 +6919,11 @@
     { id: "perc", name: "percussion colour", why: "a clave, cowbell or shaker adds a pattern people latch onto" }
   ]);
   var NAME = Object.fromEntries(FEATURES.map((f) => [f.id, f]));
+  // Points per idea (moved out of readGroove unchanged so the crowd panel can show them; review
+  // Top-10 #3, Z.ai). Scoring is exactly as before.
+  var CROWD_POINTS = Object.freeze({ pulse: 18, four: 10, backbeat: 18, drive: 10, offhats: 8, synco: 10, bassLock: 10, swing: 6, perc: 6 });
+  var CROWD_BUSY_FROM = 60;
+  var CROWD_BUSY_MAX = 25;
   function readGroove(c) {
     const kick = set(c, "kick");
     const snare = set(c, "snare");
@@ -6944,10 +6949,10 @@
       swing: c.swing >= 58 && hats.size >= 4 && swungHit,
       perc: perc.size >= 3
     };
-    const weights = { pulse: 18, four: 10, backbeat: 18, drive: 10, offhats: 8, synco: 10, bassLock: 10, swing: 6, perc: 6 };
+    const weights = CROWD_POINTS;
     let energy = 0;
     for (const [k, on] of Object.entries(f)) if (on) energy += weights[k];
-    if (total > 60) energy -= Math.min(25, total - 60);
+    if (total > CROWD_BUSY_FROM) energy -= Math.min(CROWD_BUSY_MAX, total - CROWD_BUSY_FROM);
     if (total === 0) energy = 0;
     energy = Math.max(0, Math.min(100, energy));
     const mood = energy >= 75 ? "The whole courtyard is dancing" : energy >= 50 ? "Heads are nodding, feet are moving" : energy >= 25 ? "A few people are tapping along" : total ? "The crowd is listening, waiting for a groove" : "Silence. The crowd is waiting";
@@ -7417,6 +7422,29 @@
         announce(`${re.cheer}. Energy ${r.energy} out of 100.`);
       }
     });
+    // "How the crowd scores" (review Top-10 #3, Z.ai): presentation only. Lists the nine ideas
+    // with their points, ticks the ones in the beat, and states the too-busy rule.
+    const CROWD_LABEL = { pulse: "Steady kick", four: "Four on the floor", backbeat: "Backbeat", drive: "Driving hats", offhats: "Off-beat hats", synco: "Syncopation", bassLock: "Bass locked to kick", swing: "Swing", perc: "Percussion" };
+    const crowdMathsList = h("ul", { class: "crowd-maths-list" });
+    const crowdMathsBusy = h("p", { class: "small muted" });
+    const crowdMaths = h(
+      "details",
+      { class: "crowd-maths", "data-crowd-maths": "" },
+      h("summary", null, "How the crowd scores"),
+      crowdMathsList,
+      crowdMathsBusy
+    );
+    function renderCrowdMaths(r) {
+      fill(crowdMathsList, ...FEATURES.map((x) => h(
+        "li",
+        { "data-on": r.features[x.id] ? "yes" : "no" },
+        r.features[x.id] ? "\u2713 " : "\u25CB ",
+        `${CROWD_LABEL[x.id]}: ${CROWD_POINTS[x.id]} points`,
+        h("span", { class: "visually-hidden" }, r.features[x.id] ? " (in your beat)" : " (not yet)")
+      )));
+      const over = Math.max(0, r.total - CROWD_BUSY_FROM);
+      crowdMathsBusy.textContent = `Too busy: above ${CROWD_BUSY_FROM} drum hits, each extra hit takes away 1 point (at most ${CROWD_BUSY_MAX}). Your beat has ${r.total} drum hits${over ? `, so it loses ${Math.min(CROWD_BUSY_MAX, over)}` : ""}.`;
+    }
     const crowdBox = h(
       "section",
       { class: "crowd", "aria-labelledby": "crowd-h", "data-crowd": "" },
@@ -7428,6 +7456,7 @@
       crowdHas,
       compare,
       crowdIdea,
+      crowdMaths,
       h("div", { class: "row small-gap show-row" }, showBtn, bestOf2() !== null ? h("span", { class: "small muted", "data-best-show": "" }, `Best show: ${bestOf2()}/100`) : null),
       showResult
     );
@@ -7450,6 +7479,7 @@
       } else crowdSay.textContent = "DJ Penny: Change a step and watch the crowd. They react to what you actually put in the beat.";
       fill(crowdHas, ...r.list.map((id2) => h("li", null, "\u2713 ", { pulse: "Steady kick", four: "Four on the floor", backbeat: "Backbeat", drive: "Driving hats", offhats: "Off-beat hats", synco: "Syncopation", bassLock: "Bass locked to kick", swing: "Swing", perc: "Percussion" }[id2])));
       crowdIdeaText.textContent = nextIdea(r);
+      renderCrowdMaths(r);
       showMe.hidden = !ideaId(r);
       if (stageEl) stageEl.style.setProperty("--energy", String(r.energy / 100));
       if (stageEl) stageEl.dataset.energy = r.energy >= 75 ? "high" : r.energy >= 40 ? "mid" : "low";

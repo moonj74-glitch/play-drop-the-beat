@@ -658,3 +658,8 @@ a:hover > .tm-spot.open { filter: brightness(1.15); }
 @keyframes gold-spin { to { transform: rotate(360deg); } }
 /* review C10 (Z.ai): locked Groove Match rounds read as locked, not as buttons */
 .match-rounds .btn.locked { opacity: .65; cursor: default; }
+/* review Top-10 #3 (Z.ai): "How the crowd scores" panel */
+.crowd-maths { margin: .4rem 0; font-size: .9rem; }
+.crowd-maths summary { cursor: pointer; min-height: var(--tap); display: flex; align-items: center; }
+.crowd-maths-list { list-style: none; padding: 0; margin: .2rem 0; }
+.crowd-maths-list li[data-on="no"] { color: var(--muted); }
