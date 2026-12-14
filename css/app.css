@@ -313,6 +313,8 @@ dialog.dialog { background: var(--panel); color: var(--text); border: 1px solid 
 dialog.dialog.wide { max-width: min(760px, calc(100vw - 2rem)); }
 dialog::backdrop { background: rgba(0, 0, 0, .6); }
 .dialog-body { padding: 1rem 1.2rem; max-height: calc(100vh - 4rem); overflow: auto; }
+/* review V6 (Vibe): plain panel for browsers without <dialog> (see fallbackDialog in the bundles) */
+dialog.dialog.dialog-fallback { display: block; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); margin: 0; max-height: calc(100vh - 2rem); overflow: auto; z-index: 1000; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .6); }
 .dialog-body h2 { margin-top: 0; }
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
 .export-opts label.radio { display: inline-flex; margin-right: 1rem; }
