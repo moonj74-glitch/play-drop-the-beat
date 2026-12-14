@@ -5985,10 +5985,12 @@
           h("span", null, `Tempo ${c.tempo} BPM`),
           h("input", {
             type: "range",
-            min: "60",
-            max: "180",
+            // review C6 (Z.ai): the usual 60-180 range stretches to fit a saved or imported
+            // tempo outside it (the save format allows 40-240), so the slider never snaps it
+            min: String(Math.min(60, c.tempo)),
+            max: String(Math.max(180, c.tempo)),
             step: "1",
-            value: String(Math.max(60, Math.min(180, c.tempo))),
+            value: String(c.tempo),
             key: "tempo",
             "aria-valuetext": `${c.tempo} beats per minute`,
             on: { change: (e) => apply((x) => setTempo2(x, Number(e.target.value))) }

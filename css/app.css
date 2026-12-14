@@ -596,6 +596,8 @@ body { background: radial-gradient(1200px 600px at 10% -10%, #2a1f4a 0%, transpa
   .machine { display: flex; flex-direction: column; }
   .machine > .machine-head { order: 0; } .machine > .tip { order: 1; } .machine > .hw-unit { order: 2; }
   .machine > .crowd { order: 3; } .machine > .stage { order: 4; } .machine > .challenge { order: 5; } .machine > .machine-links { order: 6; }
+  /* review C7 (Z.ai): the header already shows "Saved on this device"; keep only warnings here */
+  [data-machine-save]:not([data-state="warn"]) { display: none; }
 }
 @media (max-width: 430px) {
   .brand > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -654,3 +656,5 @@ a:hover > .tm-spot.open { filter: brightness(1.15); }
 /* The golden record (Sound Cards page) */
 .gold-disc { flex: none; width: 72px; height: 72px; border-radius: 50%; background: radial-gradient(circle, #3a2a00 0 9%, #f6d36b 10% 14%, #b8860b 15% 30%, #e9c45a 31% 33%, #a8790a 34% 60%, #f3d77a 61% 63%, #9c7008 64%); box-shadow: 0 0 0 2px #7a5600, 0 4px 12px rgba(0, 0, 0, .35); animation: gold-spin 6s linear infinite; }
 @keyframes gold-spin { to { transform: rotate(360deg); } }
+/* review C10 (Z.ai): locked Groove Match rounds read as locked, not as buttons */
+.match-rounds .btn.locked { opacity: .65; cursor: default; }

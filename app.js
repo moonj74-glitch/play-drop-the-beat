@@ -2072,7 +2072,7 @@
       patterns = [patternFromSpec(spec, keyToId.main)];
     }
     const sections = (spec.sections || []).map(([key, repeats, role], k) => ({ id: sid(k), pattern: keyToId[key], repeats, role }));
-    const name = seed ? { list: 1, a: parseInt(seededId("", 2, seed + "/a"), 36) % 64, n: parseInt(seededId("", 2, seed + "/n"), 36) % 64, num: 1 } : generateName(existingNames, random);
+    const name = seed ? { list: 1, a: parseInt(seededId("", 2, seed + "/a"), 36) % ADJECTIVES.length, n: parseInt(seededId("", 2, seed + "/n"), 36) % NOUNS.length, num: 1 } : generateName(existingNames, random);
     return {
       id: seed ? seededId("c_", 16, seed) : newCreationId(random),
       revision: 1,
@@ -6498,10 +6498,12 @@
           h("span", null, `Tempo ${c.tempo} BPM`),
           h("input", {
             type: "range",
-            min: "60",
-            max: "180",
+            // review C6 (Z.ai): the usual 60-180 range stretches to fit a saved or imported
+            // tempo outside it (the save format allows 40-240), so the slider never snaps it
+            min: String(Math.min(60, c.tempo)),
+            max: String(Math.max(180, c.tempo)),
             step: "1",
-            value: String(Math.max(60, Math.min(180, c.tempo))),
+            value: String(c.tempo),
             key: "tempo",
             "aria-valuetext": `${c.tempo} beats per minute`,
             on: { change: (e) => apply((x) => setTempo2(x, Number(e.target.value))) }
@@ -7263,10 +7265,11 @@
     const tempoLabel = h("span", null, `Tempo ${current().tempo} BPM`);
     const tempo = h("input", {
       type: "range",
-      min: "60",
-      max: "180",
+      // review C6 (Z.ai): stretch the usual 60-180 range to fit a tempo outside it (see refresh)
+      min: String(Math.min(60, current().tempo)),
+      max: String(Math.max(180, current().tempo)),
       step: "1",
-      value: String(Math.max(60, Math.min(180, current().tempo))),
+      value: String(current().tempo),
       "data-action": "machine-tempo",
       "aria-label": "Tempo in beats per minute",
       "aria-valuetext": `${current().tempo} beats per minute`,
@@ -7329,7 +7332,9 @@
       clearBtn.disabled = !getCreationEvents(c);
       tempoLabel.textContent = `Tempo ${c.tempo} BPM`;
       lcdBpm.textContent = `BPM ${String(c.tempo).padStart(3, "0")}`;
-      tempo.value = String(Math.max(60, Math.min(180, c.tempo)));
+      tempo.min = String(Math.min(60, c.tempo));
+      tempo.max = String(Math.max(180, c.tempo));
+      tempo.value = String(c.tempo);
       tempo.setAttribute("aria-valuetext", `${c.tempo} beats per minute`);
       swingLabel.textContent = `Swing ${c.swing}%`;
       swing.value = String(c.swing);
@@ -7446,6 +7451,9 @@
       const kids = [`Save status: ${text}`];
       if (st2.cls === "warn") kids.push(h("span", null, " ", h("a", { href: "#/data" }, "Export or fix on Save codes")));
       saveLine.replaceChildren(...kids);
+      // review C7 (Z.ai): phones already show this status in the header, so the CSS hides this
+      // line there unless it carries a warning
+      saveLine.dataset.state = st2.cls || "plain";
     }
     track(onChange(() => renderSave()));
     let todayLast = null;
@@ -10564,6 +10572,8 @@
         h("p", { class: "lede" }, "Listen to a groove, then rebuild it on the grid by ear. An exact match earns 3 stars. Every round can be tried again as often as you like."),
         h("p", { "data-match-total": "" }, `Stars: ${totalStars(best)} of ${MATCH_ROUNDS.length * 3}`)
       ),
+      // review C10 (Z.ai): a locked round is plain text that says "Locked" (not a fake disabled
+      // control); the padlock picture is hidden from screen readers
       ...MATCH_LEVELS.map((l) => h(
         "section",
         { class: "match-level", "aria-label": l.title },
@@ -10571,7 +10581,7 @@
         h("ol", { class: "match-rounds" }, l.rounds.map((r) => {
           const open = roundOpen(r.id, best);
           const n = best[r.id] || 0;
-          return h("li", null, open ? h("a", { class: "btn", href: `#/match/${r.id}`, "data-round": r.id }, `${r.title} \xB7 `, starsImg(n)) : h("span", { class: "btn locked", "aria-disabled": "true", "data-round": r.id }, `${r.title} \u{1F512}`));
+          return h("li", null, open ? h("a", { class: "btn", href: `#/match/${r.id}`, "data-round": r.id }, `${r.title} \xB7 `, starsImg(n)) : h("span", { class: "btn locked", "data-round": r.id, "data-locked": "" }, `${r.title} \xB7 Locked `, h("span", { "aria-hidden": "true" }, "\u{1F512}")));
         }))
       )),
       h("p", { class: "small muted" }, "Earn at least one star in a round to open the next. Groove Match never changes your saved beats or your lessons."),
