@@ -3077,44 +3077,57 @@
     }
     const active2 = /* @__PURE__ */ new Set();
     const offline = typeof OfflineAudioContext !== "undefined" && ctx instanceof OfflineAudioContext;
+    // Review C2 (Z.ai): one pan (and, when used, one low-cut filter) per track, built the first
+    // time the track plays and reused, instead of new nodes for every note. Each note keeps its
+    // own gain node (level, and the fade used by stopAll). Both stages are linear, so the mix is
+    // the same as before. Review C9 (Z.ai): browsers without createStereoPanner (Safari before
+    // 14.1) get a plain gain stage instead, so sound still plays, centred.
+    const chains = /* @__PURE__ */ new Map();
+    function setParam(ch, name, param, value, when) {
+      if (ch[name] === value) return;
+      ch[name] = value;
+      try {
+        param.setValueAtTime(value, Math.max(0, when));
+      } catch {
+        param.value = value;
+      }
+    }
+    function trackChain(ev, when) {
+      const key = ev.track || `sound:${ev.sound}`;
+      let ch = chains.get(key);
+      if (!ch) {
+        let pan;
+        if (typeof ctx.createStereoPanner === "function") {
+          pan = ctx.createStereoPanner();
+          pan.pan.value = ev.pan;
+        } else pan = ctx.createGain();
+        pan.connect(master);
+        ch = { pan, hp: null, panV: ev.pan, hpV: null };
+        chains.set(key, ch);
+      } else if (ch.pan.pan) setParam(ch, "panV", ch.pan.pan, ev.pan, when);
+      if (!HPF_CHOICES.includes(ev.hpf)) return ch.pan;
+      if (!ch.hp) {
+        ch.hp = ctx.createBiquadFilter();
+        ch.hp.type = "highpass";
+        ch.hp.frequency.value = ev.hpf;
+        ch.hp.Q.value = HPF_Q;
+        ch.hp.connect(ch.pan);
+        ch.hpV = ev.hpf;
+      } else setParam(ch, "hpV", ch.hp.frequency, ev.hpf, when);
+      return ch.hp;
+    }
     function release(rec) {
       try {
         rec.g.disconnect();
       } catch {
       }
-      if (!rec.hp) {
-        try {
-          rec.pan.disconnect();
-        } catch {
-        }
-        return;
-      }
-      if (offline) return;
-      setTimeout(() => {
-        try {
-          rec.hp.disconnect();
-          rec.pan.disconnect();
-        } catch {
-        }
-      }, FILTER_TAIL_MS);
     }
     function playEvent(ev, when) {
       const g = ctx.createGain();
       g.gain.value = ev.gain;
-      const pan = ctx.createStereoPanner();
-      pan.pan.value = ev.pan;
-      let hp = null;
-      if (HPF_CHOICES.includes(ev.hpf)) {
-        hp = ctx.createBiquadFilter();
-        hp.type = "highpass";
-        hp.frequency.value = ev.hpf;
-        hp.Q.value = HPF_Q;
-        g.connect(hp);
-        hp.connect(pan);
-      } else g.connect(pan);
-      pan.connect(master);
+      g.connect(trackChain(ev, when));
       const voice = startVoice(ctx, g, ev, when);
-      const rec = { voice, g, hp, pan, when };
+      const rec = { voice, g, when };
       active2.add(rec);
       const last = voice.sources[voice.sources.length - 1];
       last.onended = () => {
@@ -3143,6 +3156,14 @@
       setTimeout(() => {
         for (const rec of active2) release(rec);
         active2.clear();
+        for (const ch of chains.values()) {
+          try {
+            if (ch.hp) ch.hp.disconnect();
+            ch.pan.disconnect();
+          } catch {
+          }
+        }
+        chains.clear();
       }, 50);
     }
     return { ctx, master, shaper, playEvent, stopAll, setListeningGain, dispose, activeCount: () => active2.size };
