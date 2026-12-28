@@ -13,7 +13,7 @@
   var APP_VERSION, SCHEMA_VERSION, FORMAT_WORKSPACE, FORMAT_CODE, STORAGE_KEYS, LEGACY_KEY_PREFIX, PPQ, SIXTEENTH, EIGHTH, CEILING, TRACK_IDS, DRUM_TRACKS, PITCHED_TRACKS, MONO_TRACKS, TRACK_LABELS, SECTION_ROLES, ROLE_LABELS, SAVE;
   var init_constants = __esm({
     "js/core/constants.js"() {
-      APP_VERSION = "0.2.9-test";
+      APP_VERSION = "0.2.10-test";
       SCHEMA_VERSION = 1;
       FORMAT_WORKSPACE = "drop-the-beat.workspace";
       FORMAT_CODE = "drop-the-beat.code";
@@ -6306,6 +6306,22 @@
         const el = root.querySelector(`[data-key="${CSS.escape(key)}"]`);
         if (el) el.focus({ preventScroll: true });
       }
+    }
+    if (opts.lanes.length > 1) {
+      const compact = matchMedia("(max-width: 760px)");
+      const onCompact = () => {
+        const cell = root.querySelector(".lane:not(.selected) .cell:focus");
+        if (!compact.matches || !cell) return;
+        state.part = cell.dataset.track;
+        render();
+        const target = root.querySelector(".cell:focus");
+        if (!target) return;
+        for (const c of target.closest(".lane").querySelectorAll(".cell"))
+          c.tabIndex = c === target ? 0 : -1;
+        target.scrollIntoView({ block: "nearest", inline: "nearest" });
+      };
+      compact.addEventListener("change", onCompact);
+      track(() => compact.removeEventListener("change", onCompact));
     }
     function build() {
       const p = pattern();
